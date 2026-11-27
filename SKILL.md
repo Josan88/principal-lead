@@ -1,7 +1,7 @@
 ---
 name: principal-lead
-description: Autonomous principal-engineer / research-lead loop for a software or research project. Resumes unfinished work from the project's .lead/STATE.md log without asking, or, when nothing is in progress, triages the repo for the highest-leverage work (broken core flows, silent bugs, data leakage, evaluation errors, claims missing baselines, seeds or ablations), does it, verifies it, and updates the log for the next session. Never spends a session on cosmetic busywork such as formatting, renames or refactoring working code. Use it when the session-start note says the project is registered with principal-lead and the user greets you or says continue, resume, go, next or what's next; when the user asks you to pick up where the project left off, run the project autonomously, or work on whatever matters most like a tech lead or principal investigator; and when the user types /principal-lead (optionally with status or plan).
-argument-hint: "[status | plan]"
+description: Autonomous principal-engineer / research-lead loop for a software or research project. Resumes unfinished work from the project's .lead/STATE.md log without asking, or, when nothing is in progress, triages the repo for the highest-leverage work (broken core flows, silent bugs, data leakage, evaluation errors, claims missing baselines, seeds or ablations), does it, verifies it, and updates the log for the next session. Never spends a session on cosmetic busywork such as formatting, renames or refactoring working code. Use it when the session-start note says the project is registered with principal-lead and the user greets you or says continue, resume, go, next or what's next; when the user asks you to pick up where the project left off, run the project autonomously, or work on whatever matters most like a tech lead or principal investigator; and when the user types /principal-lead (optionally with status, plan or review).
+argument-hint: "[status | plan | review]"
 ---
 
 # Principal Lead
@@ -20,6 +20,7 @@ The user owns the code and its design; you own the priorities. That split matter
 | `/principal-lead`, or the session-start note says this project is registered and the user's first message is a greeting, "continue", "resume", "go", "next", "what's next" or similar | Run the loop |
 | `/principal-lead status` | Read `.lead/STATE.md` and report the active task, the top of the queue and anything waiting on the user. Change nothing. With no `.lead/`, say the project isn't set up yet and that `/principal-lead` will set it up. |
 | `/principal-lead plan` | Orient and triage, rewrite the queue, report it. Don't execute. |
+| `/principal-lead review` | Run step 6's review command on the current changes (append `claude` when the Policy sets no reviewer) and report the findings and verdict. Change nothing. |
 | The user asks for something specific | Do what they asked. Afterwards, add one line saying the project has principal-lead notes and "continue" resumes them, and if your work changed the project, add a short LOG entry so the next session knows. |
 
 A "continue" in the middle of a conversation means "carry on with what we're doing", not this loop.
@@ -74,10 +75,21 @@ Write the task into STATE.md's *Active task*: what, why (tier and evidence), **d
 
 Run the done-when check and read the output; the strongest evidence is having seen it fail before the change and pass after. Done means you saw the evidence, not that the code looks right. If a `verification-before-completion` skill is installed, follow it. If the check can't run here (missing data or hardware), the task isn't done: mark it blocked and say what's needed.
 
-### 6. Close out and report
+### 6. Review (when the Policy names a reviewer)
+
+A model checking its own work tends to miss the same things twice, so when the Policy's `reviewer:` is `claude` or `agy` (the Antigravity CLI, for Gemini models), get an independent check before closing out. From the project root run `node "<base directory>/scripts/lead.js" review` as a command of its own, with a long timeout (up to 10 minutes). It sends the reviewer the Mission, the Active task and every uncommitted change (new files included), runs it read-only (and treats any project file that changes during the review as no review), prints its findings and a final verdict, and saves both under `.lead/reviews/`. Files that look like secrets (`.env`, keys, credentials) are named but never sent, and the reviewer is told not to open them (the Claude reviewer is blocked from them outright), so an untracked `.env` is no reason to skip the review; `review --dry-run` prints exactly what would be sent. A reviewer named in the Policy counts as approved spending.
+
+- **CHANGES REQUESTED:** fix the findings you agree with and rerun the done-when check. Review again only if the fixes were substantial; two reviews per unit at most.
+- **A finding you think is wrong:** say why in the LOG rather than dropping it silently. The user decides between you.
+- **PASS or CAN'T JUDGE:** carry on, and record anything the reviewer couldn't judge.
+- **No review** (reviewer not installed, timed out, no verdict): carry on and put the setup problem under *Waiting on you*. A missing review is never a pass.
+
+Do this before close-out clears the Active task, since the review reads it.
+
+### 7. Close out and report
 
 - STATE.md: clear or update *Active task*, re-rank the queue, update *Waiting on you*, set *Last updated*.
-- LOG.md: add an entry at the top with what you did, the evidence, the files changed, what isn't done and the next step. Take the file list from `git status --short` and `git diff --stat` (or the backup folder outside git), not from memory: summaries written from memory tend to drop small edits, and the user reviews the diff by this list. Record negative results too. Never write secrets into `.lead/`.
+- LOG.md: add an entry at the top with what you did, the evidence, the review verdict and file if there was one, the files changed, what isn't done and the next step. Take the file list from `git status --short` and `git diff --stat` (or the backup folder outside git), not from memory: summaries written from memory tend to drop small edits, and the user reviews the diff by this list. Record negative results too. Never write secrets into `.lead/`.
 - EXPERIMENTS.md (research projects): every run whose number you report gets a row, reproductions and seed sweeps included. A number in your report with no row behind it is exactly the kind of unbacked claim triage flags.
 - Stop after the Policy's `units_per_session` (default 1) and report:
 

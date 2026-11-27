@@ -18,6 +18,7 @@ Last updated: <YYYY-MM-DD HH:MM> · <short note>
 - units_per_session: 1
 - max_unattended_job: 30m    # longer jobs need the user's yes
 - protected: <paths never modified without asking, e.g. data/raw/, paper/submitted/>
+- reviewer: none             # none | claude | agy, optionally followed by a model; see the loop's review step
 
 ## Active task
 - Task: <title>
@@ -49,6 +50,7 @@ Read only the top two or three entries when orienting.
 ## <YYYY-MM-DD HH:MM>: <one-line summary>
 - Did: <what changed>
 - Evidence: <command and result, metric, test output>
+- Review: <verdict · .lead/reviews/<file> · findings you disagreed with and why> | none
 - Files: <paths>
 - Not done / caveats: <honest gaps>
 - Next: <the next step>
@@ -67,5 +69,6 @@ Write the row with *Hypothesis* and *Command / config* filled in before running,
 
 - Finished tasks move from STATE.md to LOG.md.
 - When LOG.md passes about 300 lines, move older entries to `.lead/archive/LOG-<year>.md`.
+- `.lead/reviews/` keeps each review request and answer; old ones can be deleted, since the LOG records the verdicts.
 - One home per fact: link to issues, specs and result files instead of copying them.
 - No secrets, tokens or personal data in any of these files.
