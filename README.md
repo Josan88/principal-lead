@@ -17,7 +17,7 @@ A Claude Code skill that runs a project the way a principal engineer or research
 
 ## Install
 
-Requires Claude Code and Node.js 16 or later.
+Requires Claude Code (or Antigravity, see below) and Node.js 16 or later.
 
 1. Install the skill:
 
@@ -34,6 +34,23 @@ Requires Claude Code and Node.js 16 or later.
    ```
 
    Merge the snippet into `~/.claude/settings.json`. If you already have `SessionStart` hooks, add the new entry to that array instead of replacing it. The hook takes effect in sessions started afterwards.
+
+### Antigravity
+
+The skill also loads in Google Antigravity, which uses the same `SKILL.md` format.
+
+1. Copy this repository to `~/.gemini/config/skills/principal-lead/`, or to `<project>/.agents/skills/principal-lead/` for one project.
+2. Print the hook entry and merge it into `~/.gemini/config/hooks.json` (or `<project>/.agents/hooks.json`):
+
+   ```sh
+   node "$HOME/.gemini/config/skills/principal-lead/scripts/lead.js" hook-config --antigravity
+   ```
+
+Differences from Claude Code:
+
+- Antigravity's docs don't describe skill arguments, so say "principal-lead status" or "principal-lead plan" in a message instead of passing them.
+- The project registry stays at `~/.claude/principal-lead/projects.txt`.
+- The wording was written and tested with Claude models; behaviour with Gemini models is untested.
 
 ## Use
 

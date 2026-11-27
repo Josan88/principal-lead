@@ -107,7 +107,7 @@ Follow STATE.md's Policy:
 
 ## Bootstrap (first run in a project)
 
-1. From the project root, run `node "<base directory>/scripts/lead.js" init`, where `<base directory>` is the folder shown when this skill loads. Add `--research` if the project trains models, runs experiments or backs a paper. Run it as a command of its own, not chained with other shell commands, so permission rules can recognise it. It does the whole setup and is safe to re-run:
+1. From the project root, run `node "<base directory>/scripts/lead.js" init`, where `<base directory>` is the folder shown when this skill loads (if none is shown, the folder this SKILL.md was read from, usually `~/.claude/skills/principal-lead` or, in Antigravity, `~/.gemini/config/skills/principal-lead`; the session-start note also names the script). Add `--research` if the project trains models, runs experiments or backs a paper. Run it as a command of its own, not chained with other shell commands, so permission rules can recognise it. It does the whole setup and is safe to re-run:
    - registers the project so the session-start hook resumes it in future sessions. The registry is kept in the user's home folder, not the repo, so a cloned repo that happens to contain `.lead/` never starts autonomous work by itself;
    - creates `.lead/` with `LOG.md`, plus `EXPERIMENTS.md` with `--research`;
    - keeps `.lead/` out of git through `.git/info/exclude`, which is local and changes no tracked file. The user can delete that line to commit the notes.

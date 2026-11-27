@@ -12,6 +12,10 @@
 //   node lead.js status [dir]               show the project root, registration and state file
 //   node lead.js hook-config                print the settings.json snippet that installs the hook
 //
+// Antigravity: add --antigravity to `hook` and `hook-config`. Its SessionStart hook sends
+// workspacePaths instead of cwd and expects {"injectSteps": [...]} instead of additionalContext.
+// `hook` also switches to that format by itself when the input looks like Antigravity's.
+//
 // The registry is one absolute path per line in ~/.claude/principal-lead/projects.txt
 // (override with PRINCIPAL_LEAD_REGISTRY). It lives outside every repo on purpose: a cloned
 // repo that happens to contain .lead/ never triggers autonomous work by itself.
@@ -149,7 +153,23 @@ function readStdin() {
   }
 }
 
-function hook() {
+// Antigravity may list several workspace folders; accept plain paths or file:// URIs.
+function workspaceCandidates(input) {
+  const list = Array.isArray(input.workspacePaths) ? input.workspacePaths : [];
+  return list
+    .filter((p) => typeof p === 'string' && p)
+    .map((p) => {
+      if (!p.startsWith('file:')) return p;
+      try {
+        return require('url').fileURLToPath(p);
+      } catch (_) {
+        return null;
+      }
+    })
+    .filter(Boolean);
+}
+
+function hook(_arg, flags = {}) {
   const raw = readStdin();
   let input = {};
   try {
@@ -165,9 +185,20 @@ function hook() {
     }
   }
 
-  const cwd = input.cwd || process.env.CLAUDE_PROJECT_DIR || process.cwd();
-  const source = input.source || 'startup';
-  const root = findStateRoot(cwd);
+  const workspaces = workspaceCandidates(input);
+  const antigravity = Boolean(flags.antigravity) || (!input.cwd && workspaces.length > 0);
+  const candidates = input.cwd ? [input.cwd] : workspaces;
+  if (!candidates.length) candidates.push(process.env.CLAUDE_PROJECT_DIR || process.cwd());
+  const source = input.source || 'startup'; // Antigravity sends no source: treat as a new session
+  let cwd = candidates[0];
+  let root = null;
+  for (const candidate of candidates) {
+    root = findStateRoot(candidate);
+    if (root) {
+      cwd = candidate;
+      break;
+    }
+  }
   if (!root) return; // not a principal-lead project: stay silent
 
   const state = display(path.join(root, '.lead', 'STATE.md'));
@@ -192,7 +223,7 @@ function hook() {
       (worktreeNote ? ' ' + worktreeNote : '');
   } else {
     context = [
-      `[principal-lead] This project is registered for autonomous resume. State: ${state} (history: .lead/LOG.md).`,
+      `[principal-lead] This project is registered for autonomous resume. State: ${state} (history: .lead/LOG.md). Helper script: node "${display(__filename)}".`,
       worktreeNote,
       source === 'resume'
         ? 'This conversation was resumed, and STATE.md may have changed since it was last active: re-read it before continuing.'
@@ -207,6 +238,11 @@ function hook() {
     message = 'principal-lead: project log found. Say "continue" to resume.';
   }
 
+  if (antigravity) {
+    // Injected steps stay in the conversation history; SessionStart fires once per conversation.
+    process.stdout.write(JSON.stringify({ injectSteps: [{ systemMessage: { systemMessage: context } }] }));
+    return;
+  }
   const out = { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: context } };
   if (message) out.systemMessage = message;
   process.stdout.write(JSON.stringify(out));
@@ -319,7 +355,17 @@ function status(dir) {
 }
 
 // The JSON goes to stdout so it can be piped; the instructions go to stderr.
-function hookConfig() {
+function hookConfig(_arg, flags = {}) {
+  if (flags.antigravity) {
+    const command = `node "${display(__filename)}" hook --antigravity`;
+    const snippet = { 'principal-lead': { SessionStart: [{ type: 'command', command, timeout: 10 }] } };
+    console.log(JSON.stringify(snippet, null, 2));
+    console.error(
+      '\nMerge this into ~/.gemini/config/hooks.json (all workspaces) or <workspace>/.agents/hooks.json ' +
+        '(one workspace), next to any hooks already there. It takes effect in conversations started afterwards.'
+    );
+    return;
+  }
   const command = `node "${display(__filename)}" hook`;
   const snippet = { hooks: { SessionStart: [{ hooks: [{ type: 'command', command, timeout: 10 }] }] } };
   console.log(JSON.stringify(snippet, null, 2));
@@ -332,12 +378,12 @@ function hookConfig() {
 
 function main() {
   const [cmd, ...rest] = process.argv.slice(2);
-  const flags = { research: rest.includes('--research') };
+  const flags = { research: rest.includes('--research'), antigravity: rest.includes('--antigravity') };
   const arg = rest.find((a) => !a.startsWith('--'));
   if (cmd === 'hook') {
     // A SessionStart hook runs in every session of every project: it must never fail loudly.
     try {
-      hook();
+      hook(arg, flags);
     } catch (_) {
       // stay silent
     }
@@ -346,7 +392,7 @@ function main() {
   const commands = { init, register: init, unregister, list, status, 'hook-config': hookConfig };
   if (!commands[cmd]) {
     console.error(
-      'usage: node lead.js hook | init [dir] [--research] | unregister [dir] | list | status [dir] | hook-config'
+      'usage: node lead.js hook [--antigravity] | init [dir] [--research] | unregister [dir] | list | status [dir] | hook-config [--antigravity]'
     );
     process.exitCode = 2;
     return;
