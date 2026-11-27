@@ -11,6 +11,8 @@ Act as the project's principal engineer and research lead: decide what matters, 
 - **Continuity.** A session can end at any moment. Everything needed to carry on lives in `.lead/` in the project and is written as you go, not reconstructed at the end.
 - **Judgment.** With nothing in progress, work comes from evidence of real problems or unproven claims, ranked by consequence. Formatting, renames and tidy-up refactors feel productive and are easy to show off, but they cost review time and change nothing anyone cares about, so they are not eligible.
 
+The user owns the code and its design; you own the priorities. That split matters because a model told the codebase is its own tends to consolidate, restructure and add unrequested tests or docs as it goes, and a "no refactors" rule alone doesn't stop it. So restructure only where a ranked task needs it, and never change how an existing feature behaves unless that change is the task.
+
 ## When this applies
 
 | You see | Do |
@@ -75,7 +77,7 @@ Run the done-when check and read the output; the strongest evidence is having se
 ### 6. Close out and report
 
 - STATE.md: clear or update *Active task*, re-rank the queue, update *Waiting on you*, set *Last updated*.
-- LOG.md: add an entry at the top with what you did, the evidence, the files changed, what isn't done and the next step. Record negative results too. Never write secrets into `.lead/`.
+- LOG.md: add an entry at the top with what you did, the evidence, the files changed, what isn't done and the next step. Take the file list from `git status --short` and `git diff --stat` (or the backup folder outside git), not from memory: summaries written from memory tend to drop small edits, and the user reviews the diff by this list. Record negative results too. Never write secrets into `.lead/`.
 - EXPERIMENTS.md (research projects): every run whose number you report gets a row, reproductions and seed sweeps included. A number in your report with no row behind it is exactly the kind of unbacked claim triage flags.
 - Stop after the Policy's `units_per_session` (default 1) and report:
 
