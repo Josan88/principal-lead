@@ -425,8 +425,11 @@ function fenced(body, lang = '') {
   return `${fence}${lang}\n${body}${body.endsWith('\n') ? '' : '\n'}${fence}`;
 }
 
-function collectChanges(codeRoot, base) {
+// With a Touched files list, only those paths get a full diff; the --stat still lists every
+// changed file, so the reviewer sees the rest by name and can open them if they matter.
+function collectChanges(codeRoot, base, touched = []) {
   const scope = ['--', '.', ':(top,exclude).lead'];
+  const diffScope = touched.length ? ['--', ...touched.map((t) => `:(top)${t}`), ':(top,exclude).lead'] : scope;
   const diffArgs = ['diff', '--no-color', '--no-ext-diff'];
   let against;
   let diff;
@@ -440,16 +443,26 @@ function collectChanges(codeRoot, base) {
     against = 'HEAD';
   }
   if (against) {
-    diff = git(codeRoot, [...diffArgs, against, ...scope]);
-    stat = git(codeRoot, ['diff', '--no-color', '--stat', against, ...scope]);
+    diff = git(codeRoot, [...diffArgs, against, ...diffScope]);
+    stat = git(codeRoot, ['diff', '--no-color', '--stat=120', against, ...scope]);
   } else {
     against = 'an empty repository (no commits yet)';
-    diff = git(codeRoot, [...diffArgs, '--cached', ...scope]) + git(codeRoot, [...diffArgs, ...scope]);
+    diff = git(codeRoot, [...diffArgs, '--cached', ...diffScope]) + git(codeRoot, [...diffArgs, ...diffScope]);
   }
   const added = git(codeRoot, ['ls-files', '--others', '--exclude-standard', '-z', ...scope])
     .split('\0')
     .filter(Boolean);
-  return { against, diff, stat, added };
+  // Changes to tracked files outside Touched files: shown in the stat only.
+  const outside = touched.length
+    ? (git(codeRoot, ['diff', '--name-only', '-z', ...(against && !against.startsWith('an empty') ? [against] : []), ...scope]) || '')
+        .split('\0')
+        .filter((f) => f && !isTouched(f, touched))
+    : [];
+  return { against, diff, stat, added, outside, touched };
+}
+
+function isTouched(file, touched) {
+  return touched.some((t) => file === t || file.startsWith(`${t.replace(/\/$/, '')}/`) || file.endsWith(`/${t}`));
 }
 
 // Paths from the Active task's "Touched files:" line, normalised for comparison.
@@ -465,8 +478,7 @@ function touchedFiles(stateText) {
 // Touched files first, so the task's own new files (its test, say) are never crowded out
 // by untracked outputs.
 function prioritise(files, touched) {
-  const isTouched = (f) => touched.some((t) => f === t || f.endsWith(`/${t}`));
-  return files.filter(isTouched).concat(files.filter((f) => !isTouched(f)));
+  return files.filter((f) => isTouched(f, touched)).concat(files.filter((f) => !isTouched(f, touched)));
 }
 
 // Fingerprint of everything git can see in the checkout (tracked changes plus untracked
@@ -492,13 +504,16 @@ function checkoutFingerprint(codeRoot) {
   return hash.digest('hex');
 }
 
-function newFilesSection(codeRoot, files) {
+function newFilesSection(codeRoot, files, touched = []) {
   const parts = files.slice(0, MAX_NEW_FILES).map((rel) => {
     let note = null;
     let body = null;
     try {
       const st = fs.lstatSync(path.join(codeRoot, rel));
       if (st.isSymbolicLink()) note = 'symbolic link, not followed';
+      else if (touched.length && !isTouched(rel, touched)) {
+        note = `${st.isFile() ? `${st.size} bytes; ` : ''}not under Touched files, so contents not included; read it if it matters`;
+      }
       else if (!st.isFile()) note = 'not a regular file';
       else if (SECRET_FILE_RE.test(rel)) note = 'looks like a secrets file, contents not included';
       else if (st.size > MAX_FILE_BYTES) note = `${st.size} bytes, too large to include; read it directly if it matters`;
@@ -577,15 +592,25 @@ function buildRequest({ stateText, experiments, changes, codeRoot }) {
   );
   if (experiments) out.push(`## Recent experiments (last rows of .lead/EXPERIMENTS.md)\n\n${experiments}\n`);
   out.push(`## Changes against ${changes.against}\n`);
+  if (changes.touched.length) {
+    out.push(
+      'Full diffs and contents are shown only for the files under "Touched files". Every other change is ' +
+        'listed by name below; those are probably the user\'s own work in progress. Open one only if the task depends on it.\n'
+    );
+  }
   if (changes.stat.trim()) out.push(fenced(changes.stat.trimEnd()) + '\n');
+  if (changes.outside.length) {
+    out.push(`Changed tracked files outside Touched files (diff not shown): ${changes.outside.join(', ')}\n`);
+  }
   let diff = changes.diff;
   if (diff.length > MAX_DIFF_CHARS) {
     diff = `${diff.slice(0, MAX_DIFF_CHARS)}\n[... diff truncated: ${diff.length - MAX_DIFF_CHARS} more characters; read the changed files directly]`;
   }
-  out.push(diff.trim() ? fenced(diff, 'diff') + '\n' : '(no changes to tracked files)\n');
+  const noDiff = changes.touched.length ? '(no changes to tracked files under Touched files)' : '(no changes to tracked files)';
+  out.push(diff.trim() ? fenced(diff, 'diff') + '\n' : `${noDiff}\n`);
   if (changes.added.length) {
-    const ordered = prioritise(changes.added, touchedFiles(stateText));
-    out.push(`## New files (untracked)\n\n${newFilesSection(codeRoot, ordered)}\n`);
+    const ordered = prioritise(changes.added, changes.touched);
+    out.push(`## New files (untracked)\n\n${newFilesSection(codeRoot, ordered, changes.touched)}\n`);
   }
   return out.join('\n');
 }
@@ -651,7 +676,14 @@ function reviewerInvocation(cli, model, { budget, timeoutMs, requestFile, stateR
   const args = ['--mode', 'plan', '--print-timeout', `${Math.max(60, Math.floor(timeoutMs / 1000) - 30)}s`];
   if (model) args.push('--model', model);
   if (key(stateRoot) !== key(codeRoot)) args.push('--add-dir', display(stateRoot));
-  args.push('-p', `Read the review request in the file ${display(requestFile)} and answer it exactly as it asks. Do not modify any files.`);
+  // Headless agy denies any command, and a denied command ends the turn with no answer at
+  // all (seen with gemini-4-neon-xhigh, which tried to run the tests), so say so up front.
+  args.push(
+    '-p',
+    `Read the review request in the file ${display(requestFile)} and answer it exactly as it asks. ` +
+      'Only read files: running commands or tests is blocked here, and trying one ends the review without an answer. ' +
+      'Judge whether checks would pass or fail by reading the code. Do not modify any files.'
+  );
   return { args, viaStdin: false };
 }
 
@@ -714,8 +746,8 @@ function review(rest) {
   const budget = opts.budget === undefined ? 1 : Number(opts.budget);
   if (!(budget > 0 && budget <= 50)) throw new Error('--budget must be a number of US dollars between 0 and 50');
 
-  const changes = collectChanges(codeRoot, opts.base);
-  if (!changes.diff.trim() && !changes.added.length) {
+  const changes = collectChanges(codeRoot, opts.base, touchedFiles(stateText));
+  if (!changes.stat.trim() && !changes.diff.trim() && !changes.added.length) {
     console.log(`nothing to review: no changes against ${changes.against} (for committed work, pass --base <ref>)`);
     return;
   }

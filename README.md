@@ -100,7 +100,7 @@ Set it in the Policy section of `.lead/STATE.md`. A model name after the CLI nam
 
 What happens before close-out:
 
-- `lead.js review` sends the reviewer the mission, the active task and every uncommitted change, including new files.
+- `lead.js review` sends the reviewer the mission, the active task, and full diffs and contents for the files the task lists under *Touched files*, including new files. Every other uncommitted change (usually your own work in progress) is listed by name only, which keeps requests small. If the task lists no files, everything is sent.
 - The reviewer checks, in order: correctness and leakage, whether the done-when check would really fail without the fix, whether claimed results are backed by runs, scope creep, and whether the task was worth doing.
 - It ends with a verdict: `PASS`, `CHANGES REQUESTED` or `CAN'T JUDGE`.
 - The agent fixes the findings it agrees with, rereviews at most once, and logs any disagreement for you to settle.
