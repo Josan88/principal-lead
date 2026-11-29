@@ -39,11 +39,11 @@ Requires Claude Code (or Antigravity, see below) and Node.js 16 or later.
 
 The skill also loads in Google Antigravity, which uses the same `SKILL.md` format.
 
-1. Copy this repository to `~/.gemini/config/skills/principal-lead/`, or to `<project>/.agents/skills/principal-lead/` for one project.
+1. Put this repository in `~/.agents/skills/principal-lead/` (where `npx skills add` installs it), or in `<project>/.agents/skills/principal-lead/` for one project. Antigravity loads global skills from real folders there; in testing it ignored a junction in `~/.gemini/config/skills` that pointed to a folder elsewhere. Link `~/.claude/skills/principal-lead` to the same folder to share it with Claude Code.
 2. Print the hook entry and merge it into `~/.gemini/config/hooks.json` (or `<project>/.agents/hooks.json`):
 
    ```sh
-   node "$HOME/.gemini/config/skills/principal-lead/scripts/lead.js" hook-config --antigravity
+   node "$HOME/.agents/skills/principal-lead/scripts/lead.js" hook-config --antigravity
    ```
 
 Differences from Claude Code:
